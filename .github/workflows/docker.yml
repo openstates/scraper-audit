@@ -6,12 +6,17 @@ on:
       - main
     tags:
       - '*'
+permissions:
+  contents: read
+
 jobs:
   publish:
     name: Build and Push to Docker Hub
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
+        with:
+          persist-credentials: false
       - name: Log in to Docker Hub
         uses: docker/login-action@v2
         with:
@@ -24,18 +29,30 @@ jobs:
           tags: "openstates/scraper-audit:latest,openstates/scraper-audit:${{ github.sha }}"
           push: true
   publish-plural:
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
+        with:
+          persist-credentials: false
       - name: Authenticate with Google Cloud
-        uses: google-github-actions/auth@v2
+        id: gcp-auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           project_id: civic-eagle-enview-prod
-          credentials_json: "${{ secrets.PLURAL_OPEN_REPO_PUSHER_KEY }}"
-      - name: Setup Google Cloud SDK
-        uses: "google-github-actions/setup-gcloud@v2"
-      - name: Docker Auth
-        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+          workload_identity_provider: projects/1073084911722/locations/global/workloadIdentityPools/openstates-github/providers/docker-push
+          service_account: plural-open-artifact-pusher@civic-eagle-enview-prod.iam.gserviceaccount.com
+          token_format: access_token
+          # docker/login-action below uses the access token directly
+          create_credentials_file: false
+      - name: Login to Plural registry
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
+        with:
+          registry: us-central1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gcp-auth.outputs.access_token }}
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v3
         with:
